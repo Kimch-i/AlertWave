@@ -30,6 +30,19 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  
+  # UI & State
+  google_fonts: ^6.1.0 # For typography
+  provider : ^6.1.1 # For state management
+
+  # Backend & Data
+  supabase_flutter: ^2.3.1 # Supabase client for Flutter
+
+  # Machine Learning & Hardware
+  tflite_flutter: ^0.10.4 # TensorFlow Lite for Flutter
+  record: ^5.0.5 # Audio streaming
+  vibration: ^1.8.3 # Physical alerts
+  torch_light: ^1.0.1 # Visual alerts
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.

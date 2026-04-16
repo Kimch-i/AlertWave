@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    
+    <user-permission android:name="android.permission.RECORD_AUDIO"/>
+    <user-permission android:name="android.permission.VIBRATE"/>
+    <user-permission android:name="android.permission.CAMERA"/>
+    <user-permission android:name="android.permission.INTERNET"/>
+    
     <application
         android:label="alertwave"
         android:name="${applicationName}"
