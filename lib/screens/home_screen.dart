@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // ADDED: For database fetching
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/audio_ml_engine.dart';
+import 'settings_screen.dart'; // ADDED: Import the new settings screen
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -26,12 +27,10 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final mlEngine = context.watch<AudioMLEngine>();
 
-    // ADDED: The live connection to your Supabase 'alerts' table.
-    // Because we set up RLS security earlier, it automatically knows to ONLY fetch alerts for the logged-in user!
     final alertStream = Supabase.instance.client
         .from('alerts')
         .stream(primaryKey: ['id'])
-        .order('created_at', ascending: false); // Newest alerts at the top
+        .order('created_at', ascending: false);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -50,75 +49,104 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             child: SafeArea(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      'Status',
-                      style: TextStyle(color: Colors.white, fontSize: 18),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: mlEngine.isListening
-                            ? Colors.tealAccent.withOpacity(0.3)
-                            : Colors.white24,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        mlEngine.isListening ? 'Listening...' : 'Paused',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontStyle: FontStyle.italic,
-                          fontSize: 16,
+              // ADDED: A Stack allows us to place the settings icon in the top right
+              // while keeping the ON/OFF toggle perfectly centered.
+              child: Stack(
+                children: [
+                  // Layer 1: The Centered Content (Status & Toggle)
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'Status',
+                          style: TextStyle(color: Colors.white, fontSize: 18),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 40),
-
-                    // The Big ON/OFF Toggle Button
-                    GestureDetector(
-                      onTap: () => mlEngine.toggleListening(),
-                      child: Container(
-                        width: 140,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: mlEngine.isListening
-                              ? Colors.white
-                              : Colors.redAccent,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: mlEngine.isListening
-                              ? MainAxisAlignment.end
-                              : MainAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: Text(
-                                mlEngine.isListening ? 'ON' : 'OFF',
-                                style: TextStyle(
-                                  color: mlEngine.isListening
-                                      ? Colors.green
-                                      : Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 22,
-                                ),
-                              ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: mlEngine.isListening
+                                ? Colors.tealAccent.withOpacity(0.3)
+                                : Colors.white24,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            mlEngine.isListening ? 'Listening...' : 'Paused',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontStyle: FontStyle.italic,
+                              fontSize: 16,
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 40),
+
+                        // The Big ON/OFF Toggle Button
+                        GestureDetector(
+                          onTap: () => mlEngine.toggleListening(),
+                          child: Container(
+                            width: 140,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              color: mlEngine.isListening
+                                  ? Colors.white
+                                  : Colors.redAccent,
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: mlEngine.isListening
+                                  ? MainAxisAlignment.end
+                                  : MainAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  child: Text(
+                                    mlEngine.isListening ? 'ON' : 'OFF',
+                                    style: TextStyle(
+                                      color: mlEngine.isListening
+                                          ? Colors.green
+                                          : Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 22,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+
+                  // Layer 2: The Settings Button (Top Right)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.settings,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                      onPressed: () {
+                        // Navigate to the Settings Screen
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const SettingsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -138,12 +166,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 15),
 
-                  // ADDED: The StreamBuilder that listens to Supabase
                   Expanded(
                     child: StreamBuilder<List<Map<String, dynamic>>>(
                       stream: alertStream,
                       builder: (context, snapshot) {
-                        // 1. Show a loading spinner while fetching data
                         if (snapshot.connectionState ==
                             ConnectionState.waiting) {
                           return const Center(
@@ -151,7 +177,6 @@ class HomeScreen extends StatelessWidget {
                           );
                         }
 
-                        // 2. Handle errors (e.g., no internet connection)
                         if (snapshot.hasError) {
                           return Center(
                             child: Text(
@@ -160,7 +185,6 @@ class HomeScreen extends StatelessWidget {
                           );
                         }
 
-                        // 3. Handle empty state (new user with no alerts)
                         final alerts = snapshot.data ?? [];
                         if (alerts.isEmpty) {
                           return const Center(
@@ -175,7 +199,6 @@ class HomeScreen extends StatelessWidget {
                           );
                         }
 
-                        // 4. Build the actual list of alerts!
                         return ListView.builder(
                           itemCount: alerts.length,
                           itemBuilder: (context, index) {
@@ -186,7 +209,6 @@ class HomeScreen extends StatelessWidget {
                               alertData['created_at'],
                             );
 
-                            // The UI Card
                             return Container(
                               margin: const EdgeInsets.only(bottom: 15),
                               padding: const EdgeInsets.all(15),

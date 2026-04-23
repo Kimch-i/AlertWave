@@ -13,6 +13,8 @@ class AudioMLEngine extends ChangeNotifier {
   Interpreter? _interpreter;
   StreamSubscription? _audioStream;
 
+  bool isVibrationEnabled = true; // Global variable to track vibration setting
+  bool isFlashEnabled = true;
   bool isListening = false;
   List<double> _audioBuffer = [];
   final int _requiredSamples = 15600;
@@ -32,6 +34,7 @@ class AudioMLEngine extends ChangeNotifier {
   Future<void> initialize() async {
     _interpreter = await Interpreter.fromAsset('assets/ml/yamnet.tflite');
     await _loadLabels(); // Call the function to read the CSV when app starts
+    await syncSettings(); // Fetch user settings from Supabase when app starts
   }
 
   // ADDED FUNCTION: Reads the CSV and extracts the names of the sounds
@@ -83,7 +86,15 @@ class AudioMLEngine extends ChangeNotifier {
   void _processAudioChunk(Uint8List data) {
     if (_interpreter == null) return;
 
-    List<double> floatChunk = data.map((byte) => byte / 32768.0).toList();
+    // FIX 1: Correctly combine every 2 bytes into a single 16-bit audio wave
+    ByteData byteData = ByteData.sublistView(data);
+    List<double> floatChunk = [];
+    for (int i = 0; i < byteData.lengthInBytes; i += 2) {
+      // Endian.little is how Android/iOS microphones format their audio
+      int sample = byteData.getInt16(i, Endian.little);
+      floatChunk.add(sample / 32768.0);
+    }
+
     _audioBuffer.addAll(floatChunk);
 
     if (_audioBuffer.length >= _requiredSamples) {
@@ -108,14 +119,24 @@ class AudioMLEngine extends ChangeNotifier {
       }
     }
 
-    // UPDATED: We removed the "Mocked" baby cry.
-    // It now uses the maxIndex from TFLite to grab the real word from our CSV list.
     String detectedSound = _labels.isNotEmpty && maxIndex < _labels.length
         ? _labels[maxIndex]
         : "Unknown Sound";
 
-    if (maxVal > 0.80 && targetLabels.contains(detectedSound)) {
-      AlertService.fireAlert(detectedSound);
+    // FIX 2: Added a debug print!
+    // Now you can watch your VS Code/Android Studio terminal to see exactly what the AI thinks it's hearing.
+    print(
+      "AI Heard: $detectedSound (Confidence: ${(maxVal * 100).toStringAsFixed(1)}%)",
+    );
+
+    // FIX 3: Lowered the threshold from 0.80 to 0.40 for testing.
+    // Phone mics pick up echoes, so 40% is a much more realistic threshold for real-world sounds.
+    if (maxVal > 0.40 && targetLabels.contains(detectedSound)) {
+      AlertService.fireAlert(
+        detectedSound,
+        vibrationEnabled: isVibrationEnabled,
+        flashEnabled: isFlashEnabled,
+      );
       _addAlertToHistory(detectedSound);
     }
   }
@@ -146,5 +167,33 @@ class AudioMLEngine extends ChangeNotifier {
     _audioRecorder.stop();
     _audioBuffer.clear();
     notifyListeners();
+  }
+
+  // ADDED: Fetches the user's custom settings from Supabase
+  Future<void> syncSettings() async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+
+    try {
+      final data = await Supabase.instance.client
+          .from('user_settings')
+          .select()
+          .eq('user_id', userId)
+          .maybeSingle(); // Gets the single row for this user, if it exists
+
+      if (data != null) {
+        // Supabase returns SQL arrays as List<dynamic>. We convert it back to List<String>
+        isVibrationEnabled = data['vibration_enabled'] ?? true;
+        isFlashEnabled = data['flash_enabled'] ?? true;
+        List<dynamic> fetchedSounds = data['target_sounds'] ?? [];
+        if (fetchedSounds.isNotEmpty) {
+          targetLabels = fetchedSounds.map((e) => e.toString()).toList();
+          print("Synced settings! Now listening for: $targetLabels");
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      print("Could not sync settings from Supabase: $e");
+    }
   }
 }

@@ -2,20 +2,20 @@ import 'package:vibration/vibration.dart';
 import 'package:torch_light/torch_light.dart';
 
 class AlertService {
-  // Trigger a heavy vibration pattern
-  static Future<void> triggerVibration() async {
+  // It now only accepts a simple True/False
+  static Future<void> triggerVibration(bool isEnabled) async {
+    if (!isEnabled) return; // If the user turned it off, do nothing!
+
     bool? hasVibrator = await Vibration.hasVibrator();
     if (hasVibrator == true) {
-      // Pattern: wait 0ms, vibrate 500ms, wait 200ms, vibrate 500ms
-      Vibration.vibrate(
-        pattern: [0, 500, 200, 500],
-        intensities: [1, 255, 1, 255],
-      );
+      // Standard heavy vibration pattern: wait 0ms, vibrate 500ms, wait 200ms, vibrate 500ms
+      Vibration.vibrate(pattern: [0, 500, 200, 500]);
     }
   }
 
-  // Flash the screen/camera LED
-  static Future<void> triggerFlash() async {
+  static Future<void> triggerFlash(bool isEnabled) async {
+    if (!isEnabled) return; // <--- If they turned it off, do nothing!
+
     try {
       bool isTorchAvailable = await TorchLight.isTorchAvailable();
       if (isTorchAvailable) {
@@ -33,9 +33,13 @@ class AlertService {
   }
 
   // Master trigger function
-  static void fireAlert(String soundType) {
+  static void fireAlert(
+    String soundType, {
+    bool vibrationEnabled = true,
+    bool flashEnabled = true,
+  }) {
     print("ALERT: $soundType detected!");
-    triggerVibration();
-    triggerFlash();
+    triggerVibration(vibrationEnabled);
+    triggerFlash(flashEnabled);
   }
 }
