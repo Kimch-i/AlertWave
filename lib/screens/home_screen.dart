@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/audio_ml_engine.dart';
-import 'settings_screen.dart'; // ADDED: Import the new settings screen
+import 'settings_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({Key? key}) : super(key: key);
 
-  // Helper function to format the ugly database timestamp into a pretty "3:45 PM" format
   String _formatTime(String? timestamp) {
     if (timestamp == null) return "Just now";
     try {
@@ -26,6 +25,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mlEngine = context.watch<AudioMLEngine>();
+    final isListening = mlEngine.isListening;
 
     final alertStream = Supabase.instance.client
         .from('alerts')
@@ -33,117 +33,129 @@ class HomeScreen extends StatelessWidget {
         .order('created_at', ascending: false);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF5F7FA), // Soft off-white background
       body: Column(
         children: [
           // -----------------------------------------
-          // TOP SECTION: The Blue Wave & Toggle Button
+          // TOP SECTION: Modern Gradient Header
           // -----------------------------------------
-          Container(
-            height: 350,
-            decoration: const BoxDecoration(
-              color: Color(0xFF2B95E0),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(40),
-                bottomRight: Radius.circular(40),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            height: 380,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isListening
+                    ? [
+                        const Color(0xFF11998E),
+                        const Color(0xFF38EF7D),
+                      ] // Active Green Gradient
+                    : [
+                        const Color(0xFF2B95E0),
+                        const Color(0xFF14569D),
+                      ], // Idle Blue Gradient
               ),
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(50),
+                bottomRight: Radius.circular(50),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: (isListening ? Colors.green : Colors.blue).withOpacity(
+                    0.4,
+                  ),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
             ),
             child: SafeArea(
-              // ADDED: A Stack allows us to place the settings icon in the top right
-              // while keeping the ON/OFF toggle perfectly centered.
               child: Stack(
                 children: [
-                  // Layer 1: The Centered Content (Status & Toggle)
+                  // Settings Button
+                  Positioned(
+                    top: 10,
+                    right: 20,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.settings_outlined,
+                          color: Colors.white,
+                          size: 26,
+                        ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const SettingsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  // Center Control
                   Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text(
-                          'Status',
-                          style: TextStyle(color: Colors.white, fontSize: 18),
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: mlEngine.isListening
-                                ? Colors.tealAccent.withOpacity(0.3)
-                                : Colors.white24,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            mlEngine.isListening ? 'Listening...' : 'Paused',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontStyle: FontStyle.italic,
-                              fontSize: 16,
-                            ),
+                        Text(
+                          isListening ? 'ACTIVE' : 'STANDBY',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 16,
+                            letterSpacing: 2.0,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 40),
+                        const SizedBox(height: 30),
 
-                        // The Big ON/OFF Toggle Button
+                        // The Big Interactive Power Button
                         GestureDetector(
                           onTap: () => mlEngine.toggleListening(),
-                          child: Container(
-                            width: 140,
-                            height: 60,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            width: 130,
+                            height: 130,
                             decoration: BoxDecoration(
-                              color: mlEngine.isListening
-                                  ? Colors.white
-                                  : Colors.redAccent,
-                              borderRadius: BorderRadius.circular(30),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: mlEngine.isListening
-                                  ? MainAxisAlignment.end
-                                  : MainAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                              boxShadow: [
+                                if (isListening)
+                                  BoxShadow(
+                                    color: Colors.white.withOpacity(0.6),
+                                    blurRadius: 30,
+                                    spreadRadius: 10,
                                   ),
-                                  child: Text(
-                                    mlEngine.isListening ? 'ON' : 'OFF',
-                                    style: TextStyle(
-                                      color: mlEngine.isListening
-                                          ? Colors.green
-                                          : Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 22,
-                                    ),
-                                  ),
-                                ),
                               ],
                             ),
+                            child: Icon(
+                              isListening ? Icons.mic : Icons.mic_off,
+                              size: 60,
+                              color: isListening
+                                  ? const Color(0xFF11998E)
+                                  : Colors.grey.shade400,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 30),
+                        Text(
+                          isListening
+                              ? 'Listening for alerts...'
+                              : 'Tap mic to start',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-
-                  // Layer 2: The Settings Button (Top Right)
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.settings,
-                        color: Colors.white,
-                        size: 28,
-                      ),
-                      onPressed: () {
-                        // Navigate to the Settings Screen
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SettingsScreen(),
-                          ),
-                        );
-                      },
                     ),
                   ),
                 ],
@@ -152,19 +164,23 @@ class HomeScreen extends StatelessWidget {
           ),
 
           // -----------------------------------------
-          // BOTTOM SECTION: Live Database Alert Previews
+          // BOTTOM SECTION: Modern Alert Cards
           // -----------------------------------------
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.fromLTRB(25, 30, 25, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Alert Previews',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    'Recent Activity',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2C3E50),
+                    ),
                   ),
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 20),
 
                   Expanded(
                     child: StreamBuilder<List<Map<String, dynamic>>>(
@@ -179,69 +195,138 @@ class HomeScreen extends StatelessWidget {
 
                         if (snapshot.hasError) {
                           return Center(
-                            child: Text(
-                              'Error loading alerts: ${snapshot.error}',
-                            ),
+                            child: Text('Error: ${snapshot.error}'),
                           );
                         }
 
                         final alerts = snapshot.data ?? [];
                         if (alerts.isEmpty) {
-                          return const Center(
-                            child: Text(
-                              "No alerts yet.\nTurn on the mic to start listening!",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.grey,
-                                fontSize: 16,
-                              ),
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.notifications_off_outlined,
+                                  size: 60,
+                                  color: Colors.grey.shade300,
+                                ),
+                                const SizedBox(height: 15),
+                                const Text(
+                                  "No sounds detected yet.",
+                                  style: TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
                             ),
                           );
                         }
 
                         return ListView.builder(
+                          physics: const BouncingScrollPhysics(),
                           itemCount: alerts.length,
                           itemBuilder: (context, index) {
                             final alertData = alerts[index];
                             final soundName =
                                 alertData['sound_type'] ?? 'Unknown Sound';
+                            final proximity =
+                                alertData['proximity'] ?? 'Unknown';
                             final timeString = _formatTime(
                               alertData['created_at'],
                             );
 
+                            bool isClose = proximity == 'Very Close';
+
                             return Container(
                               margin: const EdgeInsets.only(bottom: 15),
-                              padding: const EdgeInsets.all(15),
+                              padding: const EdgeInsets.all(20),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(15),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.04),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(
-                                    Icons.notifications_active,
-                                    color: Colors.pinkAccent,
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          (isClose
+                                                  ? Colors.redAccent
+                                                  : const Color(0xFF2B95E0))
+                                              .withOpacity(0.1),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      isClose
+                                          ? Icons.warning_rounded
+                                          : Icons.notifications_active,
+                                      color: isClose
+                                          ? Colors.redAccent
+                                          : const Color(0xFF2B95E0),
+                                      size: 24,
+                                    ),
                                   ),
-                                  const SizedBox(width: 15),
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        timeString,
-                                        style: const TextStyle(
-                                          color: Colors.grey,
-                                          fontSize: 12,
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          soundName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 17,
+                                            color: Color(0xFF2C3E50),
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        soundName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              timeString,
+                                              style: TextStyle(
+                                                color: Colors.grey.shade600,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            if (proximity.isNotEmpty &&
+                                                proximity != 'Unknown') ...[
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                width: 4,
+                                                height: 4,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.grey.shade400,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                proximity,
+                                                style: TextStyle(
+                                                  color: isClose
+                                                      ? Colors.redAccent
+                                                      : Colors.grey.shade600,
+                                                  fontSize: 13,
+                                                  fontWeight: isClose
+                                                      ? FontWeight.bold
+                                                      : FontWeight.normal,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),

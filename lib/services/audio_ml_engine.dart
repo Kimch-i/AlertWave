@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'
-    show rootBundle; // ADDED: To read the CSV file
+import 'package:flutter/services.dart' show rootBundle; // To read the CSV file
 import 'package:record/record.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // ADDED: To talk to the database
+import 'package:supabase_flutter/supabase_flutter.dart'; // To talk to the database
 import 'package:tflite_flutter/tflite_flutter.dart';
 import 'alert_service.dart';
+
+import 'dart:math' as math;
 
 class AudioMLEngine extends ChangeNotifier {
   final AudioRecorder _audioRecorder = AudioRecorder();
@@ -19,7 +20,7 @@ class AudioMLEngine extends ChangeNotifier {
   List<double> _audioBuffer = [];
   final int _requiredSamples = 15600;
 
-  // ADDED: A list to hold the 521 real sound names from the CSV
+  // A list to hold the 521 real sound names from the CSV
   List<String> _labels = [];
 
   List<Map<String, String>> recentAlerts = [];
@@ -37,7 +38,7 @@ class AudioMLEngine extends ChangeNotifier {
     await syncSettings(); // Fetch user settings from Supabase when app starts
   }
 
-  // ADDED FUNCTION: Reads the CSV and extracts the names of the sounds
+  // Reads the CSV and extracts the names of the sounds
   Future<void> _loadLabels() async {
     final labelData = await rootBundle.loadString(
       'assets/ml/yamnet_class_map.csv',
@@ -86,13 +87,28 @@ class AudioMLEngine extends ChangeNotifier {
   void _processAudioChunk(Uint8List data) {
     if (_interpreter == null) return;
 
-    // FIX 1: Correctly combine every 2 bytes into a single 16-bit audio wave
     ByteData byteData = ByteData.sublistView(data);
     List<double> floatChunk = [];
+    double sumSquares = 0.0; // Variable to track volume
+
     for (int i = 0; i < byteData.lengthInBytes; i += 2) {
-      // Endian.little is how Android/iOS microphones format their audio
       int sample = byteData.getInt16(i, Endian.little);
-      floatChunk.add(sample / 32768.0);
+      double normalizedSample = sample / 32768.0;
+      floatChunk.add(normalizedSample);
+
+      // Square the sample for our volume math
+      sumSquares += (normalizedSample * normalizedSample);
+    }
+
+    // Calculate the RMS (Root Mean Square) volume level
+    double rms = math.sqrt(sumSquares / floatChunk.length);
+
+    // Determine the rough proximity based on the volume
+    String proximity = "Distant";
+    if (rms > 0.15) {
+      proximity = "Very Close";
+    } else if (rms > 0.05) {
+      proximity = "Nearby";
     }
 
     _audioBuffer.addAll(floatChunk);
@@ -105,11 +121,13 @@ class AudioMLEngine extends ChangeNotifier {
       var output = List.filled(1 * 521, 0.0).reshape([1, 521]);
       _interpreter!.run(input, output);
 
-      _analyzeResults(output[0]);
+      // Pass the proximity data to the analyzer!
+      _analyzeResults(output[0], proximity);
     }
   }
 
-  void _analyzeResults(List<double> probabilities) {
+  //  Required proximity parameter
+  void _analyzeResults(List<double> probabilities, String proximity) {
     double maxVal = probabilities[0];
     int maxIndex = 0;
     for (int i = 1; i < probabilities.length; i++) {
@@ -123,37 +141,42 @@ class AudioMLEngine extends ChangeNotifier {
         ? _labels[maxIndex]
         : "Unknown Sound";
 
-    // FIX 2: Added a debug print!
-    // Now you can watch your VS Code/Android Studio terminal to see exactly what the AI thinks it's hearing.
-    print(
-      "AI Heard: $detectedSound (Confidence: ${(maxVal * 100).toStringAsFixed(1)}%)",
-    );
-
-    // FIX 3: Lowered the threshold from 0.80 to 0.40 for testing.
-    // Phone mics pick up echoes, so 40% is a much more realistic threshold for real-world sounds.
     if (maxVal > 0.40 && targetLabels.contains(detectedSound)) {
+      // Modify your print statement to show the new data!
+      print("ALERT: $detectedSound detected! ($proximity)");
+
       AlertService.fireAlert(
         detectedSound,
         vibrationEnabled: isVibrationEnabled,
         flashEnabled: isFlashEnabled,
       );
-      _addAlertToHistory(detectedSound);
+
+      // If you want to save the proximity to Supabase, you can pass it here:
+      _addAlertToHistory(detectedSound, proximity: proximity);
     }
   }
 
-  // UPDATED: Now actually pushes the data to your Supabase table
-  Future<void> _addAlertToHistory(String sound) async {
-    // 1. Update the UI list instantly so the user sees it
-    recentAlerts.insert(0, {"sound": sound, "time": "Just now"});
+  // Added {String proximity = "Unknown"} so it can accept the distance
+  Future<void> _addAlertToHistory(
+    String sound, {
+    String proximity = "Unknown",
+  }) async {
+    // 2. Update the local UI list so the user sees the proximity instantly
+    recentAlerts.insert(0, {
+      "sound": sound,
+      "time": "Just now",
+      "proximity": proximity,
+    });
     notifyListeners();
 
-    // 2. Send it securely to the cloud database
+    // 3. Send it securely to the cloud database
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id;
       if (userId != null) {
         await Supabase.instance.client.from('alerts').insert({
           'user_id': userId,
           'sound_type': sound,
+          'proximity': proximity,
         });
       }
     } catch (e) {
@@ -169,7 +192,7 @@ class AudioMLEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ADDED: Fetches the user's custom settings from Supabase
+  // Fetches the user's custom settings from Supabase
   Future<void> syncSettings() async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) return;

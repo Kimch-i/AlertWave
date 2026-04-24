@@ -7,8 +7,18 @@ import 'screens/auth/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/audio_ml_engine.dart';
 
+import 'package:permission_handler/permission_handler.dart';
+import 'services/background_service.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Ask the user for Permission
+  await Permission.microphone.request();
+  await Permission.notification.request();
+
+  // Prepare the background service
+  await initializeBackgroundService();
 
   // Load environment variables
   await dotenv.load(fileName: ".env");
@@ -34,6 +44,7 @@ class AlertWaveApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AlertWave',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primaryColor: const Color(0xFF2B95E0),
         scaffoldBackgroundColor: Colors.white,
