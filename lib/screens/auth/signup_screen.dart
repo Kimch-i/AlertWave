@@ -41,8 +41,6 @@ class _SignupScreenState extends State<SignupScreen> {
       );
 
       if (mounted) {
-        // Warning: By default, Supabase requires users to click a link in their email
-        // before they can actually log in. You can turn this off in the Supabase Dashboard.
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Account Created! Please log in.'),
@@ -74,7 +72,9 @@ class _SignupScreenState extends State<SignupScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF2B95E0),
         elevation: 0,
-        title: const Text("Back to login", style: TextStyle(fontSize: 14)),
+        // FIXED: This prevents the back arrow from turning black/violet
+        foregroundColor: Colors.white,
+        title: const Text("Back to login", style: TextStyle(fontSize: 16)),
       ),
       body: SingleChildScrollView(
         child: Column(

@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/audio_ml_engine.dart';
-import '../screens/auth/login_screen.dart'; // Ensure path is correct
-import '../screens/history_screen.dart'; // Ensure path is correct
-import 'home_screen.dart'; // Ensure path is correct
-import '../widget/bottom_nav.dart'; // Ensure path is correct
+import '../screens/auth/login_screen.dart';
+import '../widget/bottom_nav.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -36,21 +34,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadCurrentSettings() async {
-    // 1. Turn on the loading spinner
-    setState(() => _isLoading = true); 
+    setState(() => _isLoading = true);
 
     final mlEngine = Provider.of<AudioMLEngine>(context, listen: false);
-    
-    // 2. FORCE the app to fetch the latest saved settings from Supabase!
-    await mlEngine.syncSettings(); 
 
-    // 3. Update the checkboxes with the real cloud data
+    await mlEngine.syncSettings();
+
     if (mounted) {
       setState(() {
         _selectedSounds = List.from(mlEngine.targetLabels);
         _vibrationEnabled = mlEngine.isVibrationEnabled;
         _flashEnabled = mlEngine.isFlashEnabled;
-        _isLoading = false; // Turn off the loading spinner
+        _isLoading = false;
       });
     }
   }
@@ -117,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ------------------------------------------------------------------------
-  // ADDED: Delete History Logic & Dialog
+  // Delete History Logic
   // ------------------------------------------------------------------------
   Future<void> _deleteHistory(String timeRange) async {
     setState(() => _isLoading = true);
@@ -131,13 +126,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       DateTime yesterday = today.subtract(const Duration(days: 1));
       DateTime last7Days = now.subtract(const Duration(days: 7));
 
-      // Base query to delete alerts belonging to this specific user
       var query = Supabase.instance.client
           .from('alerts')
           .delete()
           .eq('user_id', userId);
 
-      // Add time filters based on what the user selected
       if (timeRange == 'Today') {
         query = query.gte('created_at', today.toIso8601String());
       } else if (timeRange == 'Yesterday') {
@@ -147,9 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else if (timeRange == 'Last 7 Days') {
         query = query.gte('created_at', last7Days.toIso8601String());
       }
-      // If 'All Time', we just run the base query without date filters!
 
-      // Execute the deletion
       await query;
 
       if (mounted) {
@@ -175,7 +166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showDeleteDialog() {
-    String selectedRange = 'All Time'; // Default selection
+    String selectedRange = 'All Time';
     final List<String> ranges = [
       'Today',
       'Yesterday',
@@ -186,7 +177,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (BuildContext context) {
-        // StatefulBuilder allows the radio buttons to update inside the dialog
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
@@ -227,9 +217,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       groupValue: selectedRange,
                       activeColor: const Color(0xFF2B95E0),
                       onChanged: (value) {
-                        if (value != null) {
+                        if (value != null)
                           setDialogState(() => selectedRange = value);
-                        }
                       },
                     );
                   }).toList(),
@@ -254,11 +243,158 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   onPressed: () {
-                    Navigator.pop(context); // Close dialog
-                    _deleteHistory(selectedRange); // Trigger deletion
+                    Navigator.pop(context);
+                    _deleteHistory(selectedRange);
                   },
                   child: const Text(
                     'Delete',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------------------
+  // ADDED: Delete Account Logic & Dialog
+  // ------------------------------------------------------------------------
+  Future<void> _deleteAccount() async {
+    setState(() => _isLoading = true);
+
+    try {
+      // Calls the secure SQL function we created in Step 1
+      await Supabase.instance.client.rpc('delete_user');
+
+      // If successful, log them out and destroy local data
+      await Supabase.instance.client.auth.signOut();
+      if (mounted) {
+        Provider.of<AudioMLEngine>(context, listen: false).stopListening();
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginScreen()),
+          (route) => false,
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Account permanently deleted.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete account: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showDeleteAccountDialog() {
+    TextEditingController confirmController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            bool isConfirmed = confirmController.text == 'DELETE';
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+                  SizedBox(width: 10),
+                  Text(
+                    'Delete Account',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.redAccent,
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'This action is permanent and cannot be undone. All your settings and history will be lost.',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Type DELETE to confirm:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2C3E50),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: confirmController,
+                    onChanged: (value) =>
+                        setDialogState(() {}), // Updates UI as they type
+                    cursorColor: Colors.redAccent,
+                    decoration: InputDecoration(
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 2,
+                        ),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Colors.grey),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isConfirmed
+                        ? Colors.redAccent
+                        : Colors.grey.shade300,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: isConfirmed
+                      ? () {
+                          Navigator.pop(context);
+                          _deleteAccount();
+                        }
+                      : null,
+                  child: const Text(
+                    'Permanently Delete',
                     style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -422,10 +558,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 const SizedBox(height: 35),
-
-                // -------------------------------------------------------------
-                // ADDED: The New Data Management Section
-                // -------------------------------------------------------------
                 _buildSectionTitle('DATA MANAGEMENT'),
                 const SizedBox(height: 10),
                 Container(
@@ -475,7 +607,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
-                // -------------------------------------------------------------
                 const SizedBox(height: 40),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -499,25 +630,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 30),
 
-                TextButton.icon(
-                  onPressed: _signOut,
-                  icon: const Icon(
-                    Icons.logout_rounded,
-                    color: Colors.redAccent,
-                  ),
-                  label: const Text(
-                    'Sign Out',
-                    style: TextStyle(
-                      color: Colors.redAccent,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.1,
+                // ADDED: DANGER ZONE
+                _buildSectionTitle('DANGER ZONE'),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.redAccent.withOpacity(0.3),
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.redAccent.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 5,
+                        ),
+                        leading: const Icon(
+                          Icons.warning_amber_rounded,
+                          color: Colors.redAccent,
+                        ),
+                        title: const Text(
+                          'Delete Account',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Permanently erase your data',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                        onTap:
+                            _showDeleteAccountDialog, // Triggers the secure confirmation!
+                      ),
+                      Divider(
+                        height: 1,
+                        color: Colors.grey.shade200,
+                        indent: 20,
+                        endIndent: 20,
+                      ),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 5,
+                        ),
+                        leading: const Icon(
+                          Icons.logout_rounded,
+                          color: Colors.grey,
+                        ),
+                        title: const Text(
+                          'Sign Out',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey,
+                          ),
+                        ),
+                        onTap: _signOut,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 20),
+
+                const SizedBox(height: 40),
               ],
             ),
       bottomNavigationBar: const CustomBottomNav(currentIndex: 2),
@@ -532,7 +718,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
-          color: Colors.grey.shade600,
+          color: title == 'DANGER ZONE'
+              ? Colors.redAccent
+              : Colors.grey.shade600,
           letterSpacing: 1.5,
         ),
       ),

@@ -47,6 +47,7 @@ class AlertWaveApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primaryColor: const Color(0xFF2B95E0),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2B95E0)),
         scaffoldBackgroundColor: Colors.white,
       ),
       home: Supabase.instance.client.auth.currentUser == null
