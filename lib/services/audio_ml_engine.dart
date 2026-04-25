@@ -25,12 +25,7 @@ class AudioMLEngine extends ChangeNotifier {
 
   List<Map<String, String>> recentAlerts = [];
 
-  List<String> targetLabels = [
-    'Baby cry, infant cry',
-    'Car horn',
-    'Knock',
-    'Clapping',
-  ];
+  List<String> targetLabels = ['Baby cry', 'Car horn', 'Knock', 'Clapping'];
 
   Future<void> initialize() async {
     _interpreter = await Interpreter.fromAsset('assets/ml/yamnet.tflite');
@@ -126,33 +121,90 @@ class AudioMLEngine extends ChangeNotifier {
     }
   }
 
-  //  Required proximity parameter
+  // 1. THE FUZZY MATCHER (Translates AI gibberish to your clean UI labels)
+  bool _isSoundMatch(String yamnetLabel, String userTarget) {
+    String aiSound = yamnetLabel.toLowerCase();
+    String target = userTarget.toLowerCase();
+
+    if (target.contains('car horn')) {
+      return aiSound.contains('horn') ||
+          aiSound.contains('honk') ||
+          aiSound.contains('car alarm');
+    }
+    if (target.contains('baby cry')) {
+      return aiSound.contains('baby') ||
+          aiSound.contains('cry') ||
+          aiSound.contains('sobbing');
+    }
+    if (target.contains('knock')) {
+      return aiSound.contains('knock') ||
+          aiSound.contains('wood') ||
+          aiSound.contains('tap');
+    }
+    if (target.contains('speech')) {
+      return aiSound.contains('speech') ||
+          aiSound.contains('conversation') ||
+          aiSound.contains('voice');
+    }
+    if (target.contains('clapping')) {
+      return aiSound.contains('clap') || aiSound.contains('applause');
+    }
+
+    // Fallback for exact matches
+    return aiSound == target;
+  }
+
+  // 2. THE UPDATED ANALYZER
   void _analyzeResults(List<double> probabilities, String proximity) {
-    double maxVal = probabilities[0];
-    int maxIndex = 0;
-    for (int i = 1; i < probabilities.length; i++) {
-      if (probabilities[i] > maxVal) {
-        maxVal = probabilities[i];
-        maxIndex = i;
+    String bestTargetSound = "";
+    double bestTargetScore = 0.0;
+
+    // Loop through all 521 sounds YAMNet just heard
+    for (int i = 0; i < probabilities.length; i++) {
+      if (i >= _labels.length) break;
+
+      String yamnetSoundName = _labels[i];
+      double score = probabilities[i];
+
+      // Loop through the sounds the user actually turned ON in Settings
+      for (String target in targetLabels) {
+        // Use our new fuzzy matcher to see if the AI sound matches the user's target
+        if (_isSoundMatch(yamnetSoundName, target)) {
+          // DYNAMIC SENSITIVITY:
+          // Cries and Horns are fast/quiet, so we make the AI highly sensitive to them (15%)
+          // Speech is constant, so we require a high confidence (50%)
+          double requiredThreshold = 0.25; // Default for Claps/Knocks
+
+          if (target.contains('Speech')) {
+            requiredThreshold = 0.50;
+          } else if (target.contains('Car horn') ||
+              target.contains('Baby cry')) {
+            requiredThreshold = 0.15; // Extremely sensitive!
+          }
+
+          // If it passes the threshold, save it!
+          if (score > requiredThreshold && score > bestTargetScore) {
+            bestTargetScore = score;
+            bestTargetSound =
+                target; // We save YOUR clean label (e.g. "Car horn")
+          }
+        }
       }
     }
 
-    String detectedSound = _labels.isNotEmpty && maxIndex < _labels.length
-        ? _labels[maxIndex]
-        : "Unknown Sound";
-
-    if (maxVal > 0.40 && targetLabels.contains(detectedSound)) {
-      // Modify your print statement to show the new data!
-      print("ALERT: $detectedSound detected! ($proximity)");
+    // Fire the alert!
+    if (bestTargetSound.isNotEmpty) {
+      print(
+        "ALERT: $bestTargetSound detected! ($proximity) Confidence: ${(bestTargetScore * 100).toStringAsFixed(1)}%",
+      );
 
       AlertService.fireAlert(
-        detectedSound,
+        bestTargetSound,
         vibrationEnabled: isVibrationEnabled,
         flashEnabled: isFlashEnabled,
       );
 
-      // If you want to save the proximity to Supabase, you can pass it here:
-      _addAlertToHistory(detectedSound, proximity: proximity);
+      _addAlertToHistory(bestTargetSound, proximity: proximity);
     }
   }
 
@@ -202,15 +254,20 @@ class AudioMLEngine extends ChangeNotifier {
           .from('user_settings')
           .select()
           .eq('user_id', userId)
-          .maybeSingle(); // Gets the single row for this user, if it exists
+          .maybeSingle();
 
       if (data != null) {
-        // Supabase returns SQL arrays as List<dynamic>. We convert it back to List<String>
         isVibrationEnabled = data['vibration_enabled'] ?? true;
         isFlashEnabled = data['flash_enabled'] ?? true;
         List<dynamic> fetchedSounds = data['target_sounds'] ?? [];
         if (fetchedSounds.isNotEmpty) {
-          targetLabels = fetchedSounds.map((e) => e.toString()).toList();
+          // Intercept old database strings and clean them up!
+          targetLabels = fetchedSounds.map((e) {
+            String sound = e.toString();
+            if (sound == 'Baby cry, infant cry') return 'Baby cry';
+            return sound;
+          }).toList();
+
           print("Synced settings! Now listening for: $targetLabels");
           notifyListeners();
         }

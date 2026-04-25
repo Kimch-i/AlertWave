@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/audio_ml_engine.dart';
 import 'settings_screen.dart';
+import '../screens/history_screen.dart';
+import '../widget/bottom_nav.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -22,18 +24,34 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  IconData _getIconForSound(String soundName) {
+    final name = soundName.toLowerCase();
+    if (name.contains('car')) return Icons.directions_car_rounded;
+    if (name.contains('clap')) return Icons.sign_language_rounded;
+    if (name.contains('speech') || name.contains('voice'))
+      return Icons.record_voice_over_rounded;
+    if (name.contains('wind')) return Icons.air_rounded;
+    if (name.contains('explosion') || name.contains('crash'))
+      return Icons.local_fire_department_rounded;
+    if (name.contains('knock')) return Icons.door_front_door_rounded;
+    if (name.contains('baby')) return Icons.child_care_rounded;
+    return Icons.notifications_active_rounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final mlEngine = context.watch<AudioMLEngine>();
     final isListening = mlEngine.isListening;
 
+    // THE FIX: Added .limit(10) so it only loads the latest 10 items
     final alertStream = Supabase.instance.client
         .from('alerts')
         .stream(primaryKey: ['id'])
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(10);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA), // Soft off-white background
+      backgroundColor: const Color(0xFFF5F7FA),
       body: Column(
         children: [
           // -----------------------------------------
@@ -47,14 +65,8 @@ class HomeScreen extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isListening
-                    ? [
-                        const Color(0xFF11998E),
-                        const Color(0xFF38EF7D),
-                      ] // Active Green Gradient
-                    : [
-                        const Color(0xFF2B95E0),
-                        const Color(0xFF14569D),
-                      ], // Idle Blue Gradient
+                    ? [const Color(0xFF11998E), const Color(0xFF38EF7D)]
+                    : [const Color(0xFF2B95E0), const Color(0xFF14569D)],
               ),
               borderRadius: const BorderRadius.only(
                 bottomLeft: Radius.circular(50),
@@ -73,34 +85,6 @@ class HomeScreen extends StatelessWidget {
             child: SafeArea(
               child: Stack(
                 children: [
-                  // Settings Button
-                  Positioned(
-                    top: 10,
-                    right: 20,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        shape: BoxShape.circle,
-                      ),
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.settings_outlined,
-                          color: Colors.white,
-                          size: 26,
-                        ),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const SettingsScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-
-                  // Center Control
                   Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -189,7 +173,9 @@ class HomeScreen extends StatelessWidget {
                         if (snapshot.connectionState ==
                             ConnectionState.waiting) {
                           return const Center(
-                            child: CircularProgressIndicator(),
+                            child: CircularProgressIndicator(
+                              color: Color(0xFF2B95E0),
+                            ),
                           );
                         }
 
@@ -228,8 +214,13 @@ class HomeScreen extends StatelessWidget {
                           itemCount: alerts.length,
                           itemBuilder: (context, index) {
                             final alertData = alerts[index];
-                            final soundName =
+
+                            String soundName =
                                 alertData['sound_type'] ?? 'Unknown Sound';
+                            if (soundName == 'Baby cry, infant cry') {
+                              soundName = 'Baby cry';
+                            }
+
                             final proximity =
                                 alertData['proximity'] ?? 'Unknown';
                             final timeString = _formatTime(
@@ -265,9 +256,7 @@ class HomeScreen extends StatelessWidget {
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(
-                                      isClose
-                                          ? Icons.warning_rounded
-                                          : Icons.notifications_active,
+                                      _getIconForSound(soundName),
                                       color: isClose
                                           ? Colors.redAccent
                                           : const Color(0xFF2B95E0),
@@ -342,6 +331,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
+      bottomNavigationBar: const CustomBottomNav(currentIndex: 0),
     );
   }
 }

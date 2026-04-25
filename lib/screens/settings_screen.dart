@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/audio_ml_engine.dart';
-import '../screens/auth/login_screen.dart';
+import '../screens/auth/login_screen.dart'; // Ensure path is correct
+import '../screens/history_screen.dart'; // Ensure path is correct
+import 'home_screen.dart'; // Ensure path is correct
+import '../widget/bottom_nav.dart'; // Ensure path is correct
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -19,7 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<String> _selectedSounds = [];
 
   final List<String> _availableSounds = [
-    'Baby cry, infant cry',
+    'Baby cry',
     'Car horn',
     'Knock',
     'Clapping',
@@ -32,13 +35,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadCurrentSettings();
   }
 
-  void _loadCurrentSettings() {
+  Future<void> _loadCurrentSettings() async {
+    // 1. Turn on the loading spinner
+    setState(() => _isLoading = true); 
+
     final mlEngine = Provider.of<AudioMLEngine>(context, listen: false);
-    setState(() {
-      _selectedSounds = List.from(mlEngine.targetLabels);
-      _vibrationEnabled = mlEngine.isVibrationEnabled;
-      _flashEnabled = mlEngine.isFlashEnabled;
-    });
+    
+    // 2. FORCE the app to fetch the latest saved settings from Supabase!
+    await mlEngine.syncSettings(); 
+
+    // 3. Update the checkboxes with the real cloud data
+    if (mounted) {
+      setState(() {
+        _selectedSounds = List.from(mlEngine.targetLabels);
+        _vibrationEnabled = mlEngine.isVibrationEnabled;
+        _flashEnabled = mlEngine.isFlashEnabled;
+        _isLoading = false; // Turn off the loading spinner
+      });
+    }
   }
 
   Future<void> _saveSettings() async {
@@ -61,11 +75,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Settings Saved!'),
-            backgroundColor: Color(0xFF11998E),
+            backgroundColor: Color(0xFF2B95E0),
             behavior: SnackBarBehavior.floating,
           ),
         );
-        Navigator.pop(context);
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -80,18 +93,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // ADDED: The secure Supabase Sign Out function
   Future<void> _signOut() async {
     try {
-      // Tell Supabase to destroy the active session
       await Supabase.instance.client.auth.signOut();
 
       if (mounted) {
-        // Stop the ML engine from listening when they log out
         Provider.of<AudioMLEngine>(context, listen: false).stopListening();
 
-        // Navigate back to the Login Screen AND clear the back-button history
-        // so they can't just swipe back into the app!
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -108,6 +116,164 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  // ------------------------------------------------------------------------
+  // ADDED: Delete History Logic & Dialog
+  // ------------------------------------------------------------------------
+  Future<void> _deleteHistory(String timeRange) async {
+    setState(() => _isLoading = true);
+
+    try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) throw Exception("Not logged in");
+
+      DateTime now = DateTime.now();
+      DateTime today = DateTime(now.year, now.month, now.day);
+      DateTime yesterday = today.subtract(const Duration(days: 1));
+      DateTime last7Days = now.subtract(const Duration(days: 7));
+
+      // Base query to delete alerts belonging to this specific user
+      var query = Supabase.instance.client
+          .from('alerts')
+          .delete()
+          .eq('user_id', userId);
+
+      // Add time filters based on what the user selected
+      if (timeRange == 'Today') {
+        query = query.gte('created_at', today.toIso8601String());
+      } else if (timeRange == 'Yesterday') {
+        query = query
+            .gte('created_at', yesterday.toIso8601String())
+            .lt('created_at', today.toIso8601String());
+      } else if (timeRange == 'Last 7 Days') {
+        query = query.gte('created_at', last7Days.toIso8601String());
+      }
+      // If 'All Time', we just run the base query without date filters!
+
+      // Execute the deletion
+      await query;
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('History for $timeRange deleted.'),
+            backgroundColor: const Color(0xFF2B95E0),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete history: $e'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showDeleteDialog() {
+    String selectedRange = 'All Time'; // Default selection
+    final List<String> ranges = [
+      'Today',
+      'Yesterday',
+      'Last 7 Days',
+      'All Time',
+    ];
+
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        // StatefulBuilder allows the radio buttons to update inside the dialog
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Text(
+                'Clear History',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2C3E50),
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Select the timeframe you want to delete. This cannot be undone.',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 15),
+                  ...ranges.map((range) {
+                    return RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        range,
+                        style: TextStyle(
+                          color: selectedRange == range
+                              ? const Color(0xFF2B95E0)
+                              : const Color(0xFF2C3E50),
+                          fontWeight: selectedRange == range
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
+                      ),
+                      value: range,
+                      groupValue: selectedRange,
+                      activeColor: const Color(0xFF2B95E0),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => selectedRange = value);
+                        }
+                      },
+                    );
+                  }).toList(),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(context); // Close dialog
+                    _deleteHistory(selectedRange); // Trigger deletion
+                  },
+                  child: const Text(
+                    'Delete',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+  // ------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -115,6 +281,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         iconTheme: const IconThemeData(color: Color(0xFF2C3E50)),
         title: const Text(
           'Preferences',
@@ -163,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         value: _flashEnabled,
-                        activeColor: const Color(0xFF11998E),
+                        activeColor: const Color(0xFF2B95E0),
                         onChanged: (val) => setState(() => _flashEnabled = val),
                       ),
                       Divider(
@@ -186,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         value: _vibrationEnabled,
-                        activeColor: const Color(0xFF11998E),
+                        activeColor: const Color(0xFF2B95E0),
                         onChanged: (val) =>
                             setState(() => _vibrationEnabled = val),
                       ),
@@ -226,7 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            activeColor: const Color(0xFF11998E),
+                            activeColor: const Color(0xFF2B95E0),
                             checkboxShape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(5),
                             ),
@@ -254,16 +421,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
+                const SizedBox(height: 35),
+
+                // -------------------------------------------------------------
+                // ADDED: The New Data Management Section
+                // -------------------------------------------------------------
+                _buildSectionTitle('DATA MANAGEMENT'),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.03),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 5,
+                    ),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                    title: const Text(
+                      'Clear Alert History',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Remove stored sound alerts',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.grey,
+                    ),
+                    onTap: _showDeleteDialog,
+                  ),
+                ),
+
+                // -------------------------------------------------------------
                 const SizedBox(height: 40),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C3E50),
+                    backgroundColor: const Color(0xFF2B95E0),
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
                     ),
                     elevation: 5,
-                    shadowColor: const Color(0xFF2C3E50).withOpacity(0.5),
+                    shadowColor: const Color(0xFF2B95E0).withOpacity(0.5),
                   ),
                   onPressed: _saveSettings,
                   child: const Text(
@@ -279,7 +501,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 const SizedBox(height: 20),
 
-                // ADDED: The modern Sign Out Button
                 TextButton.icon(
                   onPressed: _signOut,
                   icon: const Icon(
@@ -299,6 +520,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 20),
               ],
             ),
+      bottomNavigationBar: const CustomBottomNav(currentIndex: 2),
     );
   }
 
