@@ -17,6 +17,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _isLoading = false;
   bool _otpSent = false;
 
+  // ADDED: State variables to track password visibility
+  bool _obscureNewPassword = true;
+  bool _obscureConfirmPassword = true;
+
   Future<void> _sendOtp() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
@@ -103,23 +107,26 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  // Helper function to keep our text fields perfectly consistent and BLUE!
-  InputDecoration _buildInputDecoration(String label, IconData icon) {
+  // UPDATED: Added optional suffixIcon parameter
+  InputDecoration _buildInputDecoration(
+    String label,
+    IconData icon, {
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Colors.grey),
-      // This forces the label to turn blue (not purple) when clicked
       floatingLabelStyle: const TextStyle(
         color: Color(0xFF2B95E0),
         fontWeight: FontWeight.bold,
       ),
       prefixIcon: Icon(icon, color: Colors.grey),
-      // Default border
+      suffixIcon:
+          suffixIcon, // Allows the eye icon to be placed securely inside the border
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Colors.grey),
       ),
-      // This forces the border to turn blue (not purple) when clicked
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Color(0xFF2B95E0), width: 2),
@@ -169,7 +176,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   const SizedBox(height: 10),
                   Text(
                     _otpSent
-                        // UPDATED: Now asks for an 8-digit code
                         ? 'Enter the 8-digit secure code sent to your email and create a new password.'
                         : 'Enter your email address and we will send you an OTP to reset your password.',
                     style: const TextStyle(color: Colors.grey, fontSize: 14),
@@ -183,9 +189,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     TextField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
-                      cursorColor: const Color(
-                        0xFF2B95E0,
-                      ), // Blue typing cursor
+                      cursorColor: const Color(0xFF2B95E0),
                       decoration: _buildInputDecoration(
                         'Email Address',
                         Icons.email_outlined,
@@ -225,7 +229,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     TextField(
                       controller: _otpController,
                       keyboardType: TextInputType.number,
-                      maxLength: 8, // UPDATED: Now accepts 8 digits
+                      maxLength: 8,
                       cursorColor: const Color(0xFF2B95E0),
                       decoration: _buildInputDecoration(
                         '8-Digit OTP',
@@ -234,26 +238,53 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     ),
                     const SizedBox(height: 15),
 
-                    // New Password Box
+                    // UPDATED: New Password Box with Eye Icon
                     TextField(
                       controller: _newPasswordController,
-                      obscureText: true,
+                      obscureText: _obscureNewPassword,
                       cursorColor: const Color(0xFF2B95E0),
                       decoration: _buildInputDecoration(
                         'New Password',
                         Icons.lock_outline,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureNewPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            color: Colors.grey,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscureNewPassword = !_obscureNewPassword;
+                            });
+                          },
+                        ),
                       ),
                     ),
                     const SizedBox(height: 15),
 
-                    // Confirm Password Box
+                    // UPDATED: Confirm Password Box with Eye Icon
                     TextField(
                       controller: _confirmPasswordController,
-                      obscureText: true,
+                      obscureText: _obscureConfirmPassword,
                       cursorColor: const Color(0xFF2B95E0),
                       decoration: _buildInputDecoration(
                         'Confirm New Password',
                         Icons.lock_reset,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            color: Colors.grey,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscureConfirmPassword =
+                                  !_obscureConfirmPassword;
+                            });
+                          },
+                        ),
                       ),
                     ),
                     const SizedBox(height: 30),
@@ -263,7 +294,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       height: 50,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          // FIXED: Now uses your standard brand blue instead of green!
                           backgroundColor: const Color(0xFF2B95E0),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(25),

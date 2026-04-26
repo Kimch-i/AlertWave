@@ -14,17 +14,62 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _emailController = TextEditingController();
+  // CHANGED: Renamed to identifier since it handles both Username and Email now
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLoading = false;
 
-  // Function to handle standard Email/Password Login
+  bool _isLoading = false;
+  bool _obscurePassword = true;
+
+  // ------------------------------------------------------------------------
+  // ADDED: Helper function to translate a Username into an Email via Supabase
+  // ------------------------------------------------------------------------
+  Future<String?> _resolveEmail(String input) async {
+    // If it has an @ symbol, it's already an email!
+    if (input.contains('@')) {
+      return input;
+    }
+
+    // If no @ symbol, assume it's a username and ask our SQL function for the email
+    try {
+      final response = await Supabase.instance.client.rpc(
+        'get_email_by_username',
+        params: {'p_username': input},
+      );
+
+      if (response != null && response.toString().isNotEmpty) {
+        return response.toString();
+      }
+    } catch (e) {
+      print("Database lookup error: $e");
+    }
+
+    // Returns null if the username doesn't exist
+    return null;
+  }
+  // ------------------------------------------------------------------------
+
   Future<void> _signIn() async {
     setState(() => _isLoading = true);
     try {
+      final input = _identifierController.text.trim();
+      final password = _passwordController.text.trim();
+
+      if (input.isEmpty || password.isEmpty) {
+        throw const AuthException("Please fill in all fields");
+      }
+
+      // Step 1: Figure out what email we are logging into
+      final targetEmail = await _resolveEmail(input);
+
+      if (targetEmail == null) {
+        throw const AuthException("Invalid Email or Username");
+      }
+
+      // Step 2: Log in!
       await Supabase.instance.client.auth.signInWithPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text.trim(),
+        email: targetEmail,
+        password: password,
       );
 
       if (mounted) {
@@ -34,13 +79,16 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on AuthException catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: Colors.redAccent,
+        ),
       );
     } catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Unexpected error occurred'),
-          backgroundColor: Colors.red,
+          backgroundColor: Colors.redAccent,
         ),
       );
     } finally {
@@ -48,35 +96,27 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // ------------------------------------------------------------------------
-  // ADDED: Google Sign-In Logic
-  // ------------------------------------------------------------------------
   Future<void> _signInWithGoogle() async {
     setState(() => _isLoading = true);
 
     try {
-      // 1. Safely pull the ID from .env (with a fallback to prevent null crashes)
       final String webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'] ?? '';
 
       if (webClientId.isEmpty) {
         throw 'Client ID is empty or not found in the .env file';
       }
 
-      // 2. Initialize Google Sign-In
       final GoogleSignIn googleSignIn = GoogleSignIn(
         serverClientId: webClientId,
       );
 
-      // 3. Force the native Google Sign-In popup to appear
       final googleUser = await googleSignIn.signIn();
 
-      // If the user cancels the popup, stop loading and return
       if (googleUser == null) {
         setState(() => _isLoading = false);
         return;
       }
 
-      // 4. Grab the secure tokens from Google
       final googleAuth = await googleUser.authentication;
       final accessToken = googleAuth.accessToken;
       final idToken = googleAuth.idToken;
@@ -85,14 +125,12 @@ class _LoginScreenState extends State<LoginScreen> {
         throw 'No ID Token found.';
       }
 
-      // 5. Pass the Google tokens to Supabase
       await Supabase.instance.client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
         accessToken: accessToken,
       );
 
-      // Success! Send them to the Home Screen
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -111,47 +149,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-  // ------------------------------------------------------------------------
-
-  Future<void> _resetPassword() async {
-    final email = _emailController.text.trim();
-
-    if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your email address first.'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
-    try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(email);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Password reset link sent to your email!'),
-            backgroundColor: Color(0xFF2B95E0),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${error.toString()}'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
-    }
-  }
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -211,25 +212,76 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 30),
 
+                  // UPDATED: Username or Email Box
                   TextField(
-                    controller: _emailController,
+                    controller: _identifierController,
                     keyboardType: TextInputType.emailAddress,
+                    cursorColor: const Color(0xFF2B95E0),
                     decoration: InputDecoration(
-                      labelText: 'Email Address',
+                      labelText: 'Email or Username', // Updated Label
+                      labelStyle: const TextStyle(color: Colors.grey),
+                      floatingLabelStyle: const TextStyle(
+                        color: Color(0xFF2B95E0),
+                        fontWeight: FontWeight.bold,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.person_outline,
+                        color: Colors.grey,
+                      ), // Updated Icon
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Colors.grey),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2B95E0),
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
 
+                  // Password Field
                   TextField(
                     controller: _passwordController,
-                    obscureText: true,
+                    obscureText: _obscurePassword,
+                    cursorColor: const Color(0xFF2B95E0),
                     decoration: InputDecoration(
                       labelText: 'Password',
+                      labelStyle: const TextStyle(color: Colors.grey),
+                      floatingLabelStyle: const TextStyle(
+                        color: Color(0xFF2B95E0),
+                        fontWeight: FontWeight.bold,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.lock_outline,
+                        color: Colors.grey,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Colors.grey),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2B95E0),
+                          width: 2,
+                        ),
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: Colors.grey,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscurePassword = !_obscurePassword;
+                          });
+                        },
                       ),
                     ),
                   ),
@@ -241,6 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         foregroundColor: const Color(0xFF2B95E0),
                       ),
                       onPressed: () {
+                        // Pass the currently typed email/username to the next screen!
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -256,7 +309,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Standard Login Button
                   SizedBox(
                     width: double.infinity,
                     height: 50,
@@ -275,6 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               style: TextStyle(
                                 fontSize: 18,
                                 color: Colors.white,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                     ),
@@ -287,9 +340,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // -------------------------------------------------------------
-                  // UPDATED: Active Google Button
-                  // -------------------------------------------------------------
                   SizedBox(
                     width: 150,
                     height: 50,
@@ -302,7 +352,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       onPressed: _isLoading ? null : _signInWithGoogle,
-                      // We use an image here for the authentic Google logo look
                       child: Image.network(
                         'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/120px-Google_%22G%22_logo.svg.png',
                         height: 24,
@@ -310,7 +359,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  // -------------------------------------------------------------
                   const SizedBox(height: 30),
 
                   Row(
