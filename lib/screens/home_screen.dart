@@ -211,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final message = Message()
         ..from = Address(senderEmail, 'AlertWave SOS System')
         ..recipients.add(targetEmail)
-        ..subject = '🚨 EMERGENCY SOS FROM ALERTWAVE 🚨'
+        ..subject = 'EMERGENCY SOS FROM ALERTWAVE'
         ..text =
             "I need help. My AlertWave app triggered an SOS.\n\n"
             "MY LOCATION:\n$locationString\n\n"

@@ -10,6 +10,8 @@ import 'services/audio_ml_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/background_service.dart';
 
+import 'screens/splash_screen.dart'; // You already had this, perfect!
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -50,9 +52,8 @@ class AlertWaveApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2B95E0)),
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: Supabase.instance.client.auth.currentUser == null
-          ? const LoginScreen()
-          : const HomeScreen(),
+      // THIS IS THE ONLY LINE THAT CHANGED:
+      home: const SplashScreen(),
     );
   }
 }
