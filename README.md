@@ -48,4 +48,4 @@ Because processing happens on your device, your raw audio is never recorded or s
 https://drive.google.com/file/d/1kg2vYTWtGBCc6-6_WhLIwTYTvgC8SWka/view?usp=sharing
 
 ## Copyright
-© 2026 Mark Harold Valderrama
+© 2026 AlertWave Accessibility Solutions
