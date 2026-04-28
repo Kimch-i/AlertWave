@@ -1,4 +1,4 @@
-### AlertWave - Sound Awareness
+# AlertWave - Sound Awareness
 AI-powered accessibility and sensory alerts.
 Hear the unseen. AlertWave turns critical environmental sounds into immediate visual and physical notifications, keeping you safe and aware wherever you go.
 
