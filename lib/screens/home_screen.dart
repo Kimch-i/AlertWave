@@ -40,6 +40,16 @@ class _HomeScreenState extends State<HomeScreen> {
       return Icons.record_voice_over_rounded;
     if (name.contains('knock')) return Icons.door_front_door_rounded;
     if (name.contains('baby')) return Icons.child_care_rounded;
+
+    if (name.contains('siren'))
+      return Icons.warning_rounded; // Warning triangle for sirens
+    if (name.contains('bell'))
+      return Icons.directions_bike_rounded; // Bicycle icon
+    if (name.contains('bang') ||
+        name.contains('crash') ||
+        name.contains('breaking')) {
+      return Icons.flash_on_rounded; // Lightning bolt for sudden impacts
+    }
     return Icons.notifications_active_rounded;
   }
 

@@ -28,6 +28,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'Knock',
     'Clapping',
     'Speech',
+    'Bang',
+    'Crash/Smash',
+    'Breaking Glass',
+    'Bicycle Bell',
+    'Emergency Siren',
   ];
 
   @override

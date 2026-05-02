@@ -25,7 +25,18 @@ class AudioMLEngine extends ChangeNotifier {
 
   List<Map<String, String>> recentAlerts = [];
 
-  List<String> targetLabels = ['Baby cry', 'Car horn', 'Knock', 'Clapping'];
+  List<String> targetLabels = [
+    'Baby cry',
+    'Car horn',
+    'Knock',
+    'Clapping',
+    'Speech',
+    'Bang',
+    'Smash, crash',
+    'Breaking',
+    'Bicycle bell',
+    'Emergency Siren',
+  ];
 
   Future<void> initialize() async {
     _interpreter = await Interpreter.fromAsset('assets/ml/yamnet.tflite');
@@ -149,6 +160,31 @@ class AudioMLEngine extends ChangeNotifier {
     if (target.contains('clapping')) {
       return aiSound.contains('clap') || aiSound.contains('applause');
     }
+    if (target.contains('loud bang')) {
+      return aiSound.contains('bang') ||
+          aiSound.contains('pop') ||
+          aiSound.contains('explosion');
+    }
+    if (target.contains('crash')) {
+      return aiSound.contains('smash') || aiSound.contains('crash');
+    }
+    if (target.contains('breaking')) {
+      return aiSound.contains('breaking') ||
+          aiSound.contains('shatter') ||
+          aiSound.contains('glass');
+    }
+    if (target.contains('bicycle bell')) {
+      return aiSound.contains('bicycle bell') ||
+          aiSound.contains('ding') ||
+          aiSound.contains('chime');
+    }
+    if (target.contains('siren')) {
+      return aiSound.contains('siren') ||
+          aiSound.contains('police') ||
+          aiSound.contains('ambulance') ||
+          aiSound.contains('fire engine') ||
+          aiSound.contains('fire truck');
+    }
 
     // Fallback for exact matches
     return aiSound == target;
@@ -178,7 +214,12 @@ class AudioMLEngine extends ChangeNotifier {
           if (target.contains('Speech')) {
             requiredThreshold = 0.50;
           } else if (target.contains('Car horn') ||
-              target.contains('Baby cry')) {
+              target.contains('Baby cry') ||
+              target.contains('Loud Bang') ||
+              target.contains('Bicycle Bell') ||
+              target.contains('Breaking') ||
+              target.contains('Crash') ||
+              target.contains('Siren')) {
             requiredThreshold = 0.15; // Extremely sensitive!
           }
 
